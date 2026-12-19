@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chopsticks Engine</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            bg: '#161512',
+            panel: '#262421',
+            surface: '#302e2b',
+            border: '#3d3a36',
+            hover: '#3a3733',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #161512;
+      color: #e5e5e5;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .hand-btn {
+      transition: transform 0.12s ease, border-color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    .hand-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+    .hand-selected {
+      border-color: #38bdf8 !important;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25);
+      background-color: #1c2836 !important;
+    }
+    .hand-target {
+      border-color: #f59e0b !important;
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25);
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #1f1e1b;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #403e39;
+      border-radius: 3px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #57544d;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans selection:bg-rose-500/30">
+
+  <!-- Header -->
+  <header class="w-full max-w-5xl mx-auto px-3 sm:px-5 pt-4 pb-2 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5">
+      <div class="w-3 h-3 rounded-full bg-rose-500"></div>
+      <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">Chopsticks Engine</h1>
+    </div>
+
+    <div class="flex items-center gap-2 flex-wrap">
+      <!-- Play vs Bot Toggle Switch -->
+      <button id="btn-bot-toggle" onclick="toggleBot()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-surface border border-border text-neutral-300 hover:bg-hover transition flex items-center gap-2">
+        <span id="bot-dot" class="w-2 h-2 rounded-full bg-neutral-500"></span>
+        <span id="bot-label">Bot: Off</span>
+      </button>
+      <button onclick="flipBoard()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-surface border border-border text-neutral-200 hover:bg-hover transition">
+        Flip Board
+      </button>
+      <button onclick="flipTurn()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-surface border border-border text-neutral-200 hover:bg-hover transition">
+        Flip Turn
+      </button>
+      <button id="btn-setup-toggle" onclick="toggleSetup()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-surface border border-border text-neutral-200 hover:bg-hover transition">
+        Setup Position
+      </button>
+      <button id="btn-undo" onclick="undo()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-surface border border-border text-neutral-200 hover:bg-hover disabled:opacity-40 transition">
+        Undo
+      </button>
+      <button id="btn-redo" onclick="redo()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-surface border border-border text-neutral-200 hover:bg-hover disabled:opacity-40 transition">
+        Redo
+      </button>
+      <button onclick="resetGame()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-surface border border-border text-neutral-200 hover:bg-hover transition">
+        Reset
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Layout -->
+  <main class="flex-1 max-w-5xl w-full mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+    <!-- Left + Center: Eval Bar & Board -->
+    <section class="lg:col-span-7 flex flex-col gap-3">
+
+      <!-- Turn & Eval Bar Header -->
+      <div class="bg-panel border border-border rounded-xl px-4 py-2.5 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <span id="turn-dot" class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+          <span id="turn-label" class="text-sm font-semibold text-white">Red to move</span>
+        </div>
+        <span id="eval-badge" class="px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-surface text-neutral-300 border border-border">
+          0.0
+        </span>
+      </div>
+
+      <!-- Eval Bar + Board -->
+      <div class="flex gap-3 items-stretch">
+        <!-- Vertical Evaluation Bar (Red & Blue) -->
+        <div class="w-10 sm:w-11 rounded-xl overflow-hidden border border-border flex flex-col bg-[#2b2926] relative shrink-0 select-none">
+          <div id="eval-top" class="w-full bg-sky-500 transition-all duration-300 ease-out" style="height: 50%;"></div>
+          <div id="eval-bottom" class="w-full bg-rose-500 transition-all duration-300 ease-out flex-1"></div>
+          <div class="absolute inset-0 flex flex-col justify-between items-center py-2.5 pointer-events-none">
+            <span id="eval-text-top" class="text-[10px] font-mono font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"></span>
+            <span id="eval-text-center" class="text-[10px] font-mono font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"></span>
+            <span id="eval-text-bottom" class="text-[10px] font-mono font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"></span>
+          </div>
+        </div>
+
+        <!-- Clean Board -->
+        <div class="flex-1 bg-panel border border-border rounded-2xl p-4 sm:p-6 flex flex-col justify-between gap-6 min-h-[380px]">
+
+          <!-- Top Player Slot -->
+          <div class="flex flex-col gap-2">
+            <div class="flex items-center justify-between px-1">
+              <div class="flex items-center gap-2">
+                <span id="top-player-label" class="text-xs font-semibold text-sky-400 uppercase tracking-wider">Blue</span>
+                <span id="top-bot-badge" class="hidden text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">BOT</span>
+              </div>
+              <span id="top-total" class="text-xs font-mono text-neutral-500">2</span>
+            </div>
+            <div class="grid grid-cols-2 gap-3 sm:gap-4">
+              <button id="slot-top-L" onclick="handleSlotClick('top', 'L')" class="hand-btn bg-surface border-2 border-border rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center gap-3 hover:bg-hover relative">
+                <span class="absolute top-2 left-3 text-[10px] font-bold text-neutral-500">L</span>
+                <div id="dots-top-L" class="flex items-center justify-center gap-1.5 h-8"></div>
+                <span id="val-top-L" class="text-3xl sm:text-4xl font-mono font-extrabold text-white">1</span>
+              </button>
+              <button id="slot-top-R" onclick="handleSlotClick('top', 'R')" class="hand-btn bg-surface border-2 border-border rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center gap-3 hover:bg-hover relative">
+                <span class="absolute top-2 left-3 text-[10px] font-bold text-neutral-500">R</span>
+                <div id="dots-top-R" class="flex items-center justify-center gap-1.5 h-8"></div>
+                <span id="val-top-R" class="text-3xl sm:text-4xl font-mono font-extrabold text-white">1</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Inline Split Selector / Setup Bar -->
+          <div class="min-h-[48px] flex items-center justify-center">
+            <!-- Split Selector (shown when clicking own other hand) -->
+            <div id="split-bar" class="hidden w-full bg-bg border border-sky-500/40 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+              <span id="split-bar-label" class="text-xs font-semibold text-neutral-300">Split:</span>
+              <div id="split-buttons" class="flex flex-wrap items-center gap-1.5 flex-1 justify-center"></div>
+              <button onclick="clearSelection()" class="text-xs text-neutral-400 hover:text-white px-2 py-1 rounded bg-surface">Cancel</button>
+            </div>
+
+            <!-- Inline Setup Controls (shown when Setup Position is toggled) -->
+            <div id="setup-bar" class="hidden w-full bg-bg border border-border rounded-xl p-3 flex flex-col gap-3">
+              <div class="grid grid-cols-2 gap-3 text-xs">
+                <div class="flex items-center justify-between bg-surface rounded-lg px-2.5 py-1.5 border border-rose-500/30">
+                  <span class="text-rose-400 font-semibold">Red L</span>
+                  <div class="flex items-center gap-2">
+                    <button onclick="adjustHand('redL', -1)" class="w-6 h-6 rounded bg-panel hover:bg-hover font-bold text-white">-</button>
+                    <span id="setup-redL" class="font-mono font-bold w-3 text-center">1</span>
+                    <button onclick="adjustHand('redL', 1)" class="w-6 h-6 rounded bg-panel hover:bg-hover font-bold text-white">+</button>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between bg-surface rounded-lg px-2.5 py-1.5 border border-rose-500/30">
+                  <span class="text-rose-400 font-semibold">Red R</span>
+                  <div class="flex items-center gap-2">
+                    <button onclick="adjustHand('redR', -1)" class="w-6 h-6 rounded bg-panel hover:bg-hover font-bold text-white">-</button>
+                    <span id="setup-redR" class="font-mono font-bold w-3 text-center">1</span>
+                    <button onclick="adjustHand('redR', 1)" class="w-6 h-6 rounded bg-panel hover:bg-hover font-bold text-white">+</button>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between bg-surface rounded-lg px-2.5 py-1.5 border border-sky-500/30">
+                  <span class="text-sky-400 font-semibold">Blue L</span>
+                  <div class="flex items-center gap-2">
+                    <button onclick="adjustHand('blueL', -1)" class="w-6 h-6 rounded bg-panel hover:bg-hover font-bold text-white">-</button>
+                    <span id="setup-blueL" class="font-mono font-bold w-3 text-center">1</span>
+                    <button onclick="adjustHand('blueL', 1)" class="w-6 h-6 rounded bg-panel hover:bg-hover font-bold text-white">+</button>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between bg-surface rounded-lg px-2.5 py-1.5 border border-sky-500/30">
+                  <span class="text-sky-400 font-semibold">Blue R</span>
+                  <div class="flex items-center gap-2">
+                    <button onclick="adjustHand('blueR', -1)" class="w-6 h-6 rounded bg-panel hover:bg-hover font-bold text-white">-</button>
+                    <span id="setup-blueR" class="font-mono font-bold w-3 text-center">1</span>
+                    <button onclick="adjustHand('blueR', 1)" class="w-6 h-6 rounded bg-panel hover:bg-hover font-bold text-white">+</button>
+                  </div>
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-[11px] text-neutral-400 mr-1">Turn:</span>
+                  <button id="setup-turn-red" onclick="setTurn('red')" class="px-2.5 py-1 rounded text-xs font-semibold border transition">Red</button>
+                  <button id="setup-turn-blue" onclick="setTurn('blue')" class="px-2.5 py-1 rounded text-xs font-semibold border transition">Blue</button>
+                </div>
+                <button onclick="toggleSetup()" class="px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition">Done</button>
+              </div>
+            </div>
+
+            <!-- Subtle divider when neither bar is active -->
+            <div id="board-divider" class="w-full h-px bg-border/60"></div>
+          </div>
+
+          <!-- Bottom Player Slot -->
+          <div class="flex flex-col gap-2">
+            <div class="grid grid-cols-2 gap-3 sm:gap-4">
+              <button id="slot-bottom-L" onclick="handleSlotClick('bottom', 'L')" class="hand-btn bg-surface border-2 border-border rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center gap-3 hover:bg-hover relative">
+                <span class="absolute top-2 left-3 text-[10px] font-bold text-neutral-500">L</span>
+                <div id="dots-bottom-L" class="flex items-center justify-center gap-1.5 h-8"></div>
+                <span id="val-bottom-L" class="text-3xl sm:text-4xl font-mono font-extrabold text-white">1</span>
+              </button>
+              <button id="slot-bottom-R" onclick="handleSlotClick('bottom', 'R')" class="hand-btn bg-surface border-2 border-border rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center gap-3 hover:bg-hover relative">
+                <span class="absolute top-2 left-3 text-[10px] font-bold text-neutral-500">R</span>
+                <div id="dots-bottom-R" class="flex items-center justify-center gap-1.5 h-8"></div>
+                <span id="val-bottom-R" class="text-3xl sm:text-4xl font-mono font-extrabold text-white">1</span>
+              </button>
+            </div>
+            <div class="flex items-center justify-between px-1">
+              <span id="bottom-player-label" class="text-xs font-semibold text-rose-400 uppercase tracking-wider">Red</span>
+              <span id="bottom-total" class="text-xs font-mono text-neutral-500">2</span>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Sidebar: Ranked Legal Moves -->
+    <aside class="lg:col-span-5 bg-panel border border-border rounded-2xl overflow-hidden flex flex-col max-h-[540px]">
+      <div class="px-4 py-3 border-b border-border flex items-center justify-between bg-[#211f1d]">
+        <h2 class="text-sm font-bold text-white">Best Moves</h2>
+        <span id="move-count" class="text-[11px] font-mono text-neutral-400">0 moves</span>
+      </div>
+      <div id="moves-list" class="p-2.5 overflow-y-auto custom-scroll flex flex-col gap-1.5">
+        <!-- Populated dynamically -->
+      </div>
+    </aside>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // EXACT RETROGRADE ANALYSIS TABLEBASE (225 canonical position pairs)
+    // State key: `${m1},${m2}|${o1},${o2}` where 0<=m1<=m2<=4 and 0<=o1<=o2<=4
+    // =========================================================================
+    const PAIRS = [];
+    for (let a = 0; a <= 4; a++) {
+      for (let b = a; b <= 4; b++) {
+        PAIRS.push([a, b]);
+      }
+    }
+
+    function canonKey(a, b, c, d) {
+      const m1 = a <= b ? a : b;
+      const m2 = a <= b ? b : a;
+      const o1 = c <= d ? c : d;
+      const o2 = c <= d ? d : c;
+      return `${m1},${m2}|${o1},${o2}`;
+    }
+
+    function parseKey(key) {
+      const [me, op] = key.split('|');
+      const [m1, m2] = me.split(',').map(Number);
+      const [o1, o2] = op.split(',').map(Number);
+      return [m1, m2, o1, o2];
+    }
+
+    function getCanonicalSuccessors(m1, m2, o1, o2) {
+      const next = new Set();
+
+      // Attacks: active x > 0 taps active y > 0 -> (x + y) % 5
+      const my = [m1, m2];
+      const op = [o1, o2];
+      for (let i = 0; i < 2; i++) {
+        if (my[i] === 0) continue;
+        for (let j = 0; j < 2; j++) {
+          if (op[j] === 0) continue;
+          const res = (op[j] + my[i]) % 5;
+          const no1 = j === 0 ? res : o1;
+          const no2 = j === 1 ? res : o2;
+          next.add(canonKey(no1, no2, m1, m2));
+        }
+      }
+
+      // Splits: redistribute total fingers between 0..4, strictly different unordered pair
+      const total = m1 + m2;
+      if (total > 0) {
+        const minA = Math.max(0, total - 4);
+        const maxA = Math.floor(total / 2);
+        for (let a = minA; a <= maxA; a++) {
+          const b = total - a;
+          if (a === m1 && b === m2) continue;
+          next.add(canonKey(o1, o2, a, b));
+        }
+      }
+
+      return Array.from(next);
+    }
+
+    // Outcome: 1 = WIN, -1 = LOSS, 0 = DRAW
+    const tablebase = new Map();
+
+    (function solveTablebase() {
+      const allKeys = [];
+      const predecessors = new Map();
+      const successors = new Map();
+      const remainingLosses = new Map();
+      const queue = [];
+
+      for (const [m1, m2] of PAIRS) {
+        for (const [o1, o2] of PAIRS) {
+          const k = `${m1},${m2}|${o1},${o2}`;
+          allKeys.push(k);
+          predecessors.set(k, []);
+          successors.set(k, []);
+        }
+      }
+
+      for (const k of allKeys) {
+        const [m1, m2, o1, o2] = parseKey(k);
+        if (m1 === 0 && m2 === 0) {
+          tablebase.set(k, { outcome: -1, dtm: 0 });
+          queue.push(k);
+          continue;
+        }
+        tablebase.set(k, { outcome: 0, dtm: Infinity });
+        const succs = getCanonicalSuccessors(m1, m2, o1, o2);
+        successors.set(k, succs);
+        remainingLosses.set(k, succs.length);
+        for (const sk of succs) {
+          predecessors.get(sk).push(k);
+        }
+      }
+
+      let head = 0;
+      while (head < queue.length) {
+        const v = queue[head++];
+        const vVal = tablebase.get(v);
+
+        for (const u of predecessors.get(v)) {
+          const uVal = tablebase.get(u);
+          if (uVal.outcome !== 0) continue;
+
+          if (vVal.outcome === -1) {
+            tablebase.set(u, { outcome: 1, dtm: vVal.dtm + 1 });
+            queue.push(u);
+          } else if (vVal.outcome === 1) {
+            const rem = remainingLosses.get(u) - 1;
+            remainingLosses.set(u, rem);
+            if (rem === 0) {
+              let maxD = 0;
+              for (const sk of successors.get(u)) {
+                const sv = tablebase.get(sk);
+                if (sv.dtm > maxD) maxD = sv.dtm;
+              }
+              tablebase.set(u, { outcome: -1, dtm: maxD + 1 });
+              queue.push(u);
+            }
+          }
+        }
+      }
+    })();
+
+    // =========================================================================
+    // APP STATE & BOT CONTROLLER
+    // =========================================================================
+    let state = { redL: 1, redR: 1, blueL: 1, blueR: 1, turn: 'red' };
+    let history = [];
+    let redoStack = [];
+    let flipped = false; // false: Red bottom / Blue top; true: Blue bottom / Red top
+    let selectedHand = null; // 'L' | 'R' | null
+    let splitOpen = false;
+    let setupOpen = false;
+    let botEnabled = false;
+    let botTimer = null;
+
+    function getTopPlayer() {
+      return flipped ? 'red' : 'blue';
+    }
+
+    function getBottomPlayer() {
+      return flipped ? 'blue' : 'red';
+    }
+
+    function clearBotTimer() {
+      if (botTimer !== null) {
+        clearTimeout(botTimer);
+        botTimer = null;
+      }
+    }
+
+    function scheduleBotIfNeeded() {
+      clearBotTimer();
+      if (!botEnabled || setupOpen) return;
+      if (state.turn !== getTopPlayer()) return;
+
+      const ev = evalForState(state);
+      if (ev.outcome === -1 && ev.dtm === 0) return; // Game over
+
+      const moves = getLegalMoves(state);
+      if (moves.length === 0) return;
+
+      botTimer = setTimeout(() => {
+        botTimer = null;
+        if (!botEnabled || setupOpen || state.turn !== getTopPlayer()) return;
+        const freshMoves = getLegalMoves(state);
+        if (freshMoves.length > 0) {
+          applyMove(freshMoves[0]);
+        }
+      }, 400);
+    }
+
+    function cloneState(s) {
+      return { redL: s.redL, redR: s.redR, blueL: s.blueL, blueR: s.blueR, turn: s.turn };
+    }
+
+    function evalForState(s) {
+      const m1 = s.turn === 'red' ? s.redL : s.blueL;
+      const m2 = s.turn === 'red' ? s.redR : s.blueR;
+      const o1 = s.turn === 'red' ? s.blueL : s.redL;
+      const o2 = s.turn === 'red' ? s.blueR : s.redR;
+      return tablebase.get(canonKey(m1, m2, o1, o2));
+    }
+
+    function getLegalMoves(s) {
+      const me = s.turn;
+      const op = me === 'red' ? 'blue' : 'red';
+      const myL = s[`${me}L`];
+      const myR = s[`${me}R`];
+      const opL = s[`${op}L`];
+      const opR = s[`${op}R`];
+
+      if (myL === 0 && myR === 0) return [];
+
+      const moves = [];
+
+      // 1. Attacks
+      const mySides = [{ side: 'L', val: myL }, { side: 'R', val: myR }];
+      const opSides = [{ side: 'L', val: opL }, { side: 'R', val: opR }];
+      for (const a of mySides) {
+        if (a.val === 0) continue;
+        for (const t of opSides) {
+          if (t.val === 0) continue;
+          const nextVal = (t.val + a.val) % 5;
+          const ns = cloneState(s);
+          ns[`${op}${t.side}`] = nextVal;
+          ns.turn = op;
+
+          const v = evalForState(ns);
+          const outcome = -v.outcome;
+          const dtm = v.outcome === 0 ? Infinity : v.dtm + 1;
+
+          moves.push({
+            type: 'attack',
+            from: a.side,
+            to: t.side,
+            label: `${a.side}→${t.side}`,
+            detail: `${a.val}+${t.val} → ${nextVal}`,
+            nextState: ns,
+            outcome,
+            dtm
+          });
+        }
+      }
+
+      // 2. Splits (canonical unordered pairs different from current)
+      const total = myL + myR;
+      const curMin = Math.min(myL, myR);
+      const curMax = Math.max(myL, myR);
+      if (total > 0) {
+        const minA = Math.max(0, total - 4);
+        const maxA = Math.floor(total / 2);
+        for (let a = minA; a <= maxA; a++) {
+          const b = total - a;
+          if (a === curMin && b === curMax) continue;
+
+          const ns = cloneState(s);
+          ns[`${me}L`] = a;
+          ns[`${me}R`] = b;
+          ns.turn = op;
+
+          const v = evalForState(ns);
+          const outcome = -v.outcome;
+          const dtm = v.outcome === 0 ? Infinity : v.dtm + 1;
+
+          moves.push({
+            type: 'split',
+            a,
+            b,
+            label: `${myL}+${myR} → ${a}+${b}`,
+            detail: 'Split',
+            nextState: ns,
+            outcome,
+            dtm
+          });
+        }
+      }
+
+      // Sort best -> worst
+      moves.sort((x, y) => {
+        if (x.outcome !== y.outcome) return y.outcome - x.outcome;
+        if (x.outcome === 1) return x.dtm - y.dtm;
+        if (x.outcome === -1) return y.dtm - x.dtm;
+        return 0;
+      });
+
+      return moves;
+    }
+
+    // =========================================================================
+    // ACTIONS
+    // =========================================================================
+    function applyMove(move) {
+      clearBotTimer();
+      history.push(cloneState(state));
+      redoStack = [];
+      state = cloneState(move.nextState);
+      selectedHand = null;
+      splitOpen = false;
+      render();
+      scheduleBotIfNeeded();
+    }
+
+    function undo() {
+      clearBotTimer();
+      if (history.length === 0) return;
+
+      redoStack.push(cloneState(state));
+      state = history.pop();
+
+      // When Bot is On, step back one more ply if we landed on the bot's turn
+      if (botEnabled && state.turn === getTopPlayer() && history.length > 0) {
+        redoStack.push(cloneState(state));
+        state = history.pop();
+      }
+
+      selectedHand = null;
+      splitOpen = false;
+      render();
+    }
+
+    function redo() {
+      clearBotTimer();
+      if (redoStack.length === 0) return;
+      history.push(cloneState(state));
+      state = redoStack.pop();
+      selectedHand = null;
+      splitOpen = false;
+      render();
+      scheduleBotIfNeeded();
+    }
+
+    function toggleBot() {
+      botEnabled = !botEnabled;
+      selectedHand = null;
+      splitOpen = false;
+      render();
+      scheduleBotIfNeeded();
+    }
+
+    function flipBoard() {
+      clearBotTimer();
+      flipped = !flipped;
+      selectedHand = null;
+      splitOpen = false;
+      render();
+      scheduleBotIfNeeded();
+    }
+
+    function flipTurn() {
+      clearBotTimer();
+      history.push(cloneState(state));
+      redoStack = [];
+      state.turn = state.turn === 'red' ? 'blue' : 'red';
+      selectedHand = null;
+      splitOpen = false;
+      render();
+      scheduleBotIfNeeded();
+    }
+
+    function setTurn(t) {
+      if (state.turn === t) return;
+      clearBotTimer();
+      history.push(cloneState(state));
+      redoStack = [];
+      state.turn = t;
+      selectedHand = null;
+      splitOpen = false;
+      render();
+    }
+
+    function resetGame() {
+      clearBotTimer();
+      history = [];
+      redoStack = [];
+      state = { redL: 1, redR: 1, blueL: 1, blueR: 1, turn: 'red' };
+      selectedHand = null;
+      splitOpen = false;
+      setupOpen = false;
+      render();
+      scheduleBotIfNeeded();
+    }
+
+    function toggleSetup() {
+      clearBotTimer();
+      setupOpen = !setupOpen;
+      selectedHand = null;
+      splitOpen = false;
+      render();
+      if (!setupOpen) {
+        scheduleBotIfNeeded();
+      }
+    }
+
+    function adjustHand(key, delta) {
+      state[key] = Math.max(0, Math.min(4, state[key] + delta));
+      redoStack = [];
+      selectedHand = null;
+      splitOpen = false;
+      render();
+    }
+
+    function clearSelection() {
+      selectedHand = null;
+      splitOpen = false;
+      render();
+    }
+
+    function handleSlotClick(slot, side) {
+      const player = slot === 'bottom' ? getBottomPlayer() : getTopPlayer();
+      handleHandClick(player, side);
+    }
+
+    function handleHandClick(player, side) {
+      if (setupOpen) return;
+      if (botEnabled && state.turn === getTopPlayer()) return;
+
+      const ev = evalForState(state);
+      if (ev.outcome === -1 && ev.dtm === 0) return;
+
+      const val = state[`${player}${side}`];
+
+      // Clicking own hand
+      if (player === state.turn) {
+        if (!selectedHand) {
+          if (val > 0) {
+            selectedHand = side;
+            splitOpen = false;
+            render();
+          }
+          return;
+        }
+        if (selectedHand === side) {
+          clearSelection();
+          return;
+        }
+        splitOpen = true;
+        render();
+        return;
+      }
+
+      // Clicking opponent hand while own hand is selected -> Attack
+      if (selectedHand && player !== state.turn && val > 0) {
+        const moves = getLegalMoves(state);
+        const match = moves.find(m => m.type === 'attack' && m.from === selectedHand && m.to === side);
+        if (match) applyMove(match);
+      }
+    }
+
+    // =========================================================================
+    // RENDERING
+    // =========================================================================
+    function renderDots(count, colorClass) {
+      if (count === 0) {
+        return `<span class="text-[11px] font-mono font-bold text-neutral-600">0</span>`;
+      }
+      let html = '';
+      for (let i = 0; i < count; i++) {
+        html += `<span class="w-3 h-3 rounded-full ${colorClass}"></span>`;
+      }
+      return html;
+    }
+
+    function render() {
+      const ev = evalForState(state);
+      const gameOver = ev.outcome === -1 && ev.dtm === 0;
+      const moves = gameOver ? [] : getLegalMoves(state);
+
+      const bottomPlayer = getBottomPlayer();
+      const topPlayer = getTopPlayer();
+
+      // Bot toggle button styling
+      const botBtn = document.getElementById('btn-bot-toggle');
+      const botDot = document.getElementById('bot-dot');
+      const botLabel = document.getElementById('bot-label');
+      const topBotBadge = document.getElementById('top-bot-badge');
+      if (botEnabled) {
+        botBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/20 border border-emerald-500/50 text-emerald-300 hover:bg-emerald-600/30 transition flex items-center gap-2';
+        botDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        botLabel.textContent = 'Bot: On';
+        topBotBadge.classList.remove('hidden');
+      } else {
+        botBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-surface border border-border text-neutral-300 hover:bg-hover transition flex items-center gap-2';
+        botDot.className = 'w-2 h-2 rounded-full bg-neutral-500';
+        botLabel.textContent = 'Bot: Off';
+        topBotBadge.classList.add('hidden');
+      }
+
+      // Labels & Totals
+      const bottomLabel = document.getElementById('bottom-player-label');
+      bottomLabel.textContent = bottomPlayer === 'red' ? 'Red' : 'Blue';
+      bottomLabel.className = `text-xs font-semibold uppercase tracking-wider ${bottomPlayer === 'red' ? 'text-rose-400' : 'text-sky-400'}`;
+      document.getElementById('bottom-total').textContent = state[`${bottomPlayer}L`] + state[`${bottomPlayer}R`];
+
+      const topLabel = document.getElementById('top-player-label');
+      topLabel.textContent = topPlayer === 'red' ? 'Red' : 'Blue';
+      topLabel.className = `text-xs font-semibold uppercase tracking-wider ${topPlayer === 'red' ? 'text-rose-400' : 'text-sky-400'}`;
+      document.getElementById('top-total').textContent = state[`${topPlayer}L`] + state[`${topPlayer}R`];
+
+      // Hand Slots
+      const slots = [
+        { slot: 'top', player: topPlayer, side: 'L' },
+        { slot: 'top', player: topPlayer, side: 'R' },
+        { slot: 'bottom', player: bottomPlayer, side: 'L' },
+        { slot: 'bottom', player: bottomPlayer, side: 'R' },
+      ];
+
+      for (const s of slots) {
+        const val = state[`${s.player}${s.side}`];
+        const dotColor = s.player === 'red' ? 'bg-rose-500' : 'bg-sky-500';
+        const baseBorder = s.player === 'red' ? 'border-rose-500/35' : 'border-sky-500/35';
+
+        const btn = document.getElementById(`slot-${s.slot}-${s.side}`);
+        const valEl = document.getElementById(`val-${s.slot}-${s.side}`);
+        const dotsEl = document.getElementById(`dots-${s.slot}-${s.side}`);
+
+        valEl.textContent = val;
+        valEl.className = `text-3xl sm:text-4xl font-mono font-extrabold ${val === 0 ? 'text-neutral-600' : 'text-white'}`;
+        dotsEl.innerHTML = renderDots(val, dotColor);
+
+        btn.className = `hand-btn bg-surface border-2 ${baseBorder} rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center gap-3 relative ${val === 0 ? 'opacity-45' : 'hover:bg-hover'}`;
+
+        if (!setupOpen && selectedHand) {
+          if (s.player === state.turn && s.side === selectedHand) {
+            btn.classList.add('hand-selected');
+          } else if (s.player !== state.turn && val > 0) {
+            btn.classList.add('hand-target');
+          }
+        }
+      }
+
+      // Turn & Eval Badge
+      const turnDot = document.getElementById('turn-dot');
+      const turnLabel = document.getElementById('turn-label');
+      const evalBadge = document.getElementById('eval-badge');
+
+      if (gameOver) {
+        const winner = state.turn === 'red' ? 'blue' : 'red';
+        turnLabel.textContent = winner === 'red' ? 'Red wins' : 'Blue wins';
+        turnDot.className = `w-2.5 h-2.5 rounded-full ${winner === 'red' ? 'bg-rose-500' : 'bg-sky-500'}`;
+      } else {
+        const botThinking = botEnabled && !setupOpen && state.turn === topPlayer;
+        turnLabel.textContent = `${state.turn === 'red' ? 'Red' : 'Blue'} to move${botThinking ? ' (Bot...)' : ''}`;
+        turnDot.className = `w-2.5 h-2.5 rounded-full ${state.turn === 'red' ? 'bg-rose-500' : 'bg-sky-500'}`;
+      }
+
+      // Vertical Eval Bar (100% Red for Red forced win, 100% Blue for Blue forced win, 50/50 Draw)
+      const evalTop = document.getElementById('eval-top');
+      const evalBottom = document.getElementById('eval-bottom');
+      const evalTextTop = document.getElementById('eval-text-top');
+      const evalTextCenter = document.getElementById('eval-text-center');
+      const evalTextBottom = document.getElementById('eval-text-bottom');
+
+      evalTop.style.backgroundColor = topPlayer === 'red' ? '#f43f5e' : '#0ea5e9';
+      evalBottom.style.backgroundColor = bottomPlayer === 'red' ? '#f43f5e' : '#0ea5e9';
+      evalTextTop.textContent = '';
+      evalTextCenter.textContent = '';
+      evalTextBottom.textContent = '';
+
+      if (gameOver) {
+        const redWon = state.turn === 'blue';
+        const redOnBottom = bottomPlayer === 'red';
+        const bottomWins = redWon === redOnBottom;
+        evalTop.style.height = bottomWins ? '0%' : '100%';
+        if (bottomWins) evalTextBottom.textContent = 'M0';
+        else evalTextTop.textContent = 'M0';
+
+        evalBadge.textContent = redWon ? 'RED WINS' : 'BLUE WINS';
+        evalBadge.className = `px-2.5 py-1 rounded-md text-xs font-mono font-bold border ${redWon ? 'bg-rose-500/20 text-rose-400 border-rose-500/40' : 'bg-sky-500/20 text-sky-400 border-sky-500/40'}`;
+      } else if (ev.outcome === 0) {
+        evalTop.style.height = '50%';
+        evalTextCenter.textContent = '0.0';
+        evalBadge.textContent = 'DRAW';
+        evalBadge.className = 'px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-surface text-neutral-300 border border-border';
+      } else {
+        const redWinning = (state.turn === 'red' ? ev.outcome : -ev.outcome) === 1;
+        const redOnBottom = bottomPlayer === 'red';
+        const bottomWins = redWinning === redOnBottom;
+
+        evalTop.style.height = bottomWins ? '0%' : '100%';
+        const mLabel = `M${ev.dtm}`;
+        if (bottomWins) evalTextBottom.textContent = mLabel;
+        else evalTextTop.textContent = mLabel;
+
+        evalBadge.textContent = `${redWinning ? 'R' : 'B'} ${mLabel}`;
+        evalBadge.className = `px-2.5 py-1 rounded-md text-xs font-mono font-bold border ${redWinning ? 'bg-rose-500/20 text-rose-400 border-rose-500/40' : 'bg-sky-500/20 text-sky-400 border-sky-500/40'}`;
+      }
+
+      // Split Bar / Setup Bar / Divider visibility
+      const splitBar = document.getElementById('split-bar');
+      const setupBar = document.getElementById('setup-bar');
+      const divider = document.getElementById('board-divider');
+      const setupToggleBtn = document.getElementById('btn-setup-toggle');
+
+      setupToggleBtn.className = setupOpen
+        ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/25 border border-emerald-500/50 text-emerald-300 transition'
+        : 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-surface border border-border text-neutral-200 hover:bg-hover transition';
+
+      if (setupOpen) {
+        setupBar.classList.remove('hidden');
+        splitBar.classList.add('hidden');
+        divider.classList.add('hidden');
+        ['redL', 'redR', 'blueL', 'blueR'].forEach(k => {
+          document.getElementById(`setup-${k}`).textContent = state[k];
+        });
+        document.getElementById('setup-turn-red').className = state.turn === 'red'
+          ? 'px-2.5 py-1 rounded text-xs font-semibold border bg-rose-500/25 text-rose-300 border-rose-500/50'
+          : 'px-2.5 py-1 rounded text-xs font-semibold border bg-surface text-neutral-400 border-border hover:bg-hover';
+        document.getElementById('setup-turn-blue').className = state.turn === 'blue'
+          ? 'px-2.5 py-1 rounded text-xs font-semibold border bg-sky-500/25 text-sky-300 border-sky-500/50'
+          : 'px-2.5 py-1 rounded text-xs font-semibold border bg-surface text-neutral-400 border-border hover:bg-hover';
+      } else if (splitOpen) {
+        const splitMoves = moves.filter(m => m.type === 'split');
+        const splitBtns = document.getElementById('split-buttons');
+        splitBtns.innerHTML = '';
+        if (splitMoves.length === 0) {
+          splitBtns.innerHTML = `<span class="text-xs text-neutral-500">None</span>`;
+        } else {
+          splitMoves.forEach(m => {
+            const b = document.createElement('button');
+            const accent = state.turn === 'red' ? 'border-rose-500/40 hover:bg-rose-600/30' : 'border-sky-500/40 hover:bg-sky-600/30';
+            b.className = `px-2.5 py-1 rounded-lg bg-surface border text-xs font-mono font-bold text-white transition ${accent}`;
+            b.textContent = `${m.a} & ${m.b}`;
+            b.onclick = () => applyMove(m);
+            splitBtns.appendChild(b);
+          });
+        }
+        splitBar.classList.remove('hidden');
+        setupBar.classList.add('hidden');
+        divider.classList.add('hidden');
+      } else {
+        splitBar.classList.add('hidden');
+        setupBar.classList.add('hidden');
+        divider.classList.remove('hidden');
+      }
+
+      // Moves List Sidebar
+      document.getElementById('move-count').textContent = `${moves.length} move${moves.length === 1 ? '' : 's'}`;
+      const list = document.getElementById('moves-list');
+      list.innerHTML = '';
+
+      if (gameOver) {
+        list.innerHTML = `<div class="p-6 text-center text-xs text-neutral-500">No legal moves</div>`;
+      } else {
+        moves.forEach((m, idx) => {
+          const btn = document.createElement('button');
+          const isBest = idx === 0;
+          const moverColor = state.turn === 'red' ? 'border-rose-500/40 bg-rose-500/10' : 'border-sky-500/40 bg-sky-500/10';
+          btn.className = `w-full px-3 py-2.5 rounded-xl border transition flex items-center justify-between gap-2 text-left ${isBest ? `${moverColor} hover:brightness-110` : 'bg-surface border-border hover:bg-hover'}`;
+          btn.onclick = () => applyMove(m);
+
+          let badgeText = 'Draw';
+          let badgeCls = 'bg-neutral-500/20 text-neutral-300 border-neutral-500/30';
+          if (m.outcome === 1) {
+            badgeText = `Win M${m.dtm}`;
+            badgeCls = state.turn === 'red'
+              ? 'bg-rose-500/20 text-rose-400 border-rose-500/40'
+              : 'bg-sky-500/20 text-sky-400 border-sky-500/40';
+          } else if (m.outcome === -1) {
+            badgeText = `Loss M${m.dtm}`;
+            badgeCls = state.turn === 'red'
+              ? 'bg-sky-500/20 text-sky-400 border-sky-500/40'
+              : 'bg-rose-500/20 text-rose-400 border-rose-500/40';
+          }
+
+          btn.innerHTML = `
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-xs font-mono font-bold text-white">${m.label}</span>
+              <span class="text-[11px] font-mono text-neutral-400">${m.detail}</span>
+            </div>
+            <span class="text-[11px] font-mono font-bold px-2 py-0.5 rounded border shrink-0 ${badgeCls}">${badgeText}</span>
+          `;
+          list.appendChild(btn);
+        });
+      }
+
+      document.getElementById('btn-undo').disabled = history.length === 0;
+      document.getElementById('btn-redo').disabled = redoStack.length === 0;
+    }
+
+    render();
+  </script>
+</body>
+</html>
